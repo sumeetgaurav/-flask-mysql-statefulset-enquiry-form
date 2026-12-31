@@ -40,6 +40,9 @@ HTML_FORM = """
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DevOps Course Enquiry</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * {
             margin: 0;
@@ -48,7 +51,7 @@ HTML_FORM = """
         }
 
         body {
-            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             background: #000000;
             min-height: 100vh;
             display: flex;
@@ -57,6 +60,78 @@ HTML_FORM = """
             justify-content: center;
             position: relative;
             overflow-x: hidden;
+            padding-top: 42px;
+        }
+
+        /* Marquee */
+        .marquee-bar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            z-index: 30;
+            background: linear-gradient(90deg, #6d28d9, #8b5cf6);
+            overflow: hidden;
+            padding: 11px 0;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.35);
+        }
+
+        .marquee-track {
+            display: flex;
+            width: max-content;
+            animation: marqueeScroll 18s linear infinite;
+        }
+
+        .marquee-track span {
+            display: inline-block;
+            white-space: nowrap;
+            color: white;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+        }
+
+        @keyframes marqueeScroll {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+
+        /* Snowfall */
+        .snowfall {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .snowflake {
+            position: absolute;
+            top: -10px;
+            color: rgba(255,255,255,0.85);
+            animation-name: snowFall, snowSway;
+            animation-timing-function: linear, ease-in-out;
+            animation-iteration-count: infinite, infinite;
+            animation-direction: normal, alternate;
+        }
+
+        @keyframes snowFall {
+            0% { transform: translateY(-10vh); }
+            100% { transform: translateY(110vh); }
+        }
+
+        @keyframes snowSway {
+            0% { margin-left: -15px; }
+            100% { margin-left: 15px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .marquee-track, .snowflake {
+                animation: none !important;
+            }
         }
 
         /* Dynamic Background */
@@ -94,7 +169,7 @@ HTML_FORM = """
             position: fixed;
             width: 600px;
             height: 600px;
-            background: radial-gradient(circle at center, rgba(255,45,85,0.15) 0%, transparent 70%);
+            background: radial-gradient(circle at center, rgba(139,92,246,0.15) 0%, transparent 70%);
             border-radius: 50%;
             filter: blur(60px);
             animation: floatOrb 25s infinite ease-in-out;
@@ -162,6 +237,15 @@ HTML_FORM = """
             letter-spacing: 1px;
         }
 
+        .live-clock {
+            color: white;
+            font-size: 15px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+        }
+
         .plus-badge {
             background: rgba(255,255,255,0.1);
             backdrop-filter: blur(10px);
@@ -187,11 +271,14 @@ HTML_FORM = """
         }
 
         .hero-title {
-            color: white;
+            background: linear-gradient(135deg, #ffffff 0%, #c4b5fd 60%, #8b5cf6 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
             font-size: 48px;
             font-weight: 600;
             margin-bottom: 1rem;
-            text-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            text-shadow: 0 4px 24px rgba(139,92,246,0.35);
             animation: slideDown 0.8s ease-out;
         }
 
@@ -205,12 +292,12 @@ HTML_FORM = """
 
         /* Enquiry Card */
         .enquiry-card {
-            background: rgba(20, 20, 25, 0.7);
+            background: rgba(48, 44, 58, 0.72);
             backdrop-filter: blur(20px);
             border-radius: 24px;
             padding: 3rem;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
-            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4), 0 0 60px rgba(139,92,246,0.12);
+            border: 1px solid rgba(139,92,246,0.25);
             animation: scaleIn 0.6s ease-out 0.3s both;
         }
 
@@ -238,9 +325,28 @@ HTML_FORM = """
             transition: color 0.3s ease;
         }
 
+        .input-wrap {
+            position: relative;
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 16px;
+            top: 18px;
+            width: 20px;
+            height: 20px;
+            color: rgba(255,255,255,0.35);
+            pointer-events: none;
+            transition: color 0.3s ease;
+        }
+
+        .input-wrap:focus-within .input-icon {
+            color: #8b5cf6;
+        }
+
         .form-input {
             width: 100%;
-            padding: 16px 20px;
+            padding: 16px 20px 16px 50px;
             background: rgba(255,255,255,0.05);
             border: 2px solid rgba(255,255,255,0.1);
             border-radius: 12px;
@@ -257,8 +363,8 @@ HTML_FORM = """
 
         .form-input:focus {
             background: rgba(255,255,255,0.1);
-            border-color: #ff2d55;
-            box-shadow: 0 0 0 4px rgba(255,45,85,0.1);
+            border-color: #8b5cf6;
+            box-shadow: 0 0 0 4px rgba(139,92,246,0.1);
         }
 
         .form-input::placeholder {
@@ -307,7 +413,7 @@ HTML_FORM = """
         .submit-btn {
             width: 100%;
             padding: 18px 24px;
-            background: linear-gradient(135deg, #ff2d55 0%, #ff375f 100%);
+            background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
             border: none;
             border-radius: 14px;
             color: white;
@@ -315,10 +421,20 @@ HTML_FORM = """
             font-weight: 600;
             letter-spacing: 1px;
             cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             position: relative;
             overflow: hidden;
             margin-top: 1rem;
+        }
+
+        .btn-icon {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
         }
 
         .submit-btn::before {
@@ -334,7 +450,7 @@ HTML_FORM = """
 
         .submit-btn:hover {
             transform: translateY(-4px);
-            box-shadow: 0 16px 24px rgba(255,45,85,0.4);
+            box-shadow: 0 16px 24px rgba(139,92,246,0.4);
         }
 
         .submit-btn:hover::before {
@@ -343,7 +459,7 @@ HTML_FORM = """
 
         .submit-btn:active {
             transform: translateY(-2px);
-            box-shadow: 0 8px 12px rgba(255,45,85,0.4);
+            box-shadow: 0 8px 12px rgba(139,92,246,0.4);
         }
 
         /* Featured Content */
@@ -496,20 +612,31 @@ HTML_FORM = """
     </style>
 </head>
 <body>
+    <!-- Marquee -->
+    <div class="marquee-bar">
+        <div class="marquee-track">
+            <span>🚀 New DevOps Batch Starting Soon &nbsp;&nbsp;•&nbsp;&nbsp; CI/CD, Docker &amp; Kubernetes Covered &nbsp;&nbsp;•&nbsp;&nbsp; Limited Seats — Enquire Now! &nbsp;&nbsp;•&nbsp;&nbsp; </span>
+            <span>🚀 New DevOps Batch Starting Soon &nbsp;&nbsp;•&nbsp;&nbsp; CI/CD, Docker &amp; Kubernetes Covered &nbsp;&nbsp;•&nbsp;&nbsp; Limited Seats — Enquire Now! &nbsp;&nbsp;•&nbsp;&nbsp; </span>
+        </div>
+    </div>
+
     <!-- Dynamic Background -->
     <div class="video-background">
         <video autoplay loop muted playsinline>
             <source src="https://videos.pexels.com/video-files/2103099/2103099-uhd_3840_2160_25fps.mp4" type="video/mp4">
         </video>
     </div>
-    
+
     <!-- Gradient Orbs -->
     <div class="orb"></div>
     <div class="orb orb-2"></div>
     <div class="orb orb-3"></div>
-    
+
     <!-- Overlay -->
     <div class="overlay"></div>
+
+    <!-- Snowfall -->
+    <div class="snowfall" id="snowfall"></div>
 
     <!-- Main Container -->
     <div class="container">
@@ -521,6 +648,7 @@ HTML_FORM = """
                 </svg>
                 <span>DevOps Course</span>
             </div>
+            <div class="live-clock" id="live-clock" aria-live="off"></div>
             <div class="plus-badge">
                 ENQUIRY
             </div>
@@ -546,39 +674,55 @@ HTML_FORM = """
 
                 <div class="form-group">
                     <label class="form-label" for="name">NAME</label>
-                    <input class="form-input {{ 'invalid' if errors.name }}" type="text" id="name" name="name" value="{{ values.name }}" placeholder="Enter your name" maxlength="100" autocomplete="name" aria-describedby="name-error" required>
+                    <div class="input-wrap">
+                        <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c.8-3.8 4-6 7.5-6s6.7 2.2 7.5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                        <input class="form-input {{ 'invalid' if errors.name }}" type="text" id="name" name="name" value="{{ values.name }}" placeholder="Enter your name" maxlength="100" autocomplete="name" aria-describedby="name-error" required>
+                    </div>
                     {{ error("name") }}
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="email">EMAIL</label>
-                    <input class="form-input {{ 'invalid' if errors.email }}" type="email" id="email" name="email" value="{{ values.email }}" placeholder="you@example.com" maxlength="254" autocomplete="email" aria-describedby="email-error" required>
+                    <div class="input-wrap">
+                        <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M4 7l8 6 8-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <input class="form-input {{ 'invalid' if errors.email }}" type="email" id="email" name="email" value="{{ values.email }}" placeholder="you@example.com" maxlength="254" autocomplete="email" aria-describedby="email-error" required>
+                    </div>
                     {{ error("email") }}
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="phone">PHONE NUMBER</label>
-                    <input class="form-input {{ 'invalid' if errors.phone }}" type="tel" id="phone" name="phone" value="{{ values.phone }}" placeholder="+91 98765 43210" maxlength="30" autocomplete="tel" aria-describedby="phone-error phone-hint" required>
+                    <div class="input-wrap">
+                        <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4.5h3.5l1.5 4-2 1.5a11 11 0 0 0 5 5l1.5-2 4 1.5V18a1.5 1.5 0 0 1-1.6 1.5A15.5 15.5 0 0 1 3.5 6.1 1.5 1.5 0 0 1 5 4.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                        <input class="form-input {{ 'invalid' if errors.phone }}" type="tel" id="phone" name="phone" value="{{ values.phone }}" placeholder="+91 98765 43210" maxlength="30" autocomplete="tel" aria-describedby="phone-error phone-hint" required>
+                    </div>
                     {{ error("phone") }}
                     <div class="field-hint" id="phone-hint">Include the country code if you are outside {{ default_country }}.</div>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="city">CITY</label>
-                    <input class="form-input {{ 'invalid' if errors.city }}" type="text" id="city" name="city" value="{{ values.city }}" placeholder="Start typing your city" maxlength="150" list="city-list" autocomplete="off" aria-describedby="city-error" required>
-                    <datalist id="city-list"></datalist>
+                    <div class="input-wrap">
+                        <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21s7-6.5 7-11.5A7 7 0 0 0 5 9.5C5 14.5 12 21 12 21Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2.3" stroke="currentColor" stroke-width="1.8"/></svg>
+                        <input class="form-input {{ 'invalid' if errors.city }}" type="text" id="city" name="city" value="{{ values.city }}" placeholder="Start typing your city" maxlength="150" list="city-list" autocomplete="off" aria-describedby="city-error" required>
+                        <datalist id="city-list"></datalist>
+                    </div>
                     {{ error("city") }}
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="question">YOUR QUESTION</label>
-                    <textarea class="form-input {{ 'invalid' if errors.question }}" id="question" name="question" placeholder="What would you like to know?" maxlength="{{ max_question }}" aria-describedby="question-error question-count" required>
+                    <div class="input-wrap">
+                        <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5.5h16v10H9l-3.5 3v-3H4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                        <textarea class="form-input {{ 'invalid' if errors.question }}" id="question" name="question" placeholder="What would you like to know?" maxlength="{{ max_question }}" aria-describedby="question-error question-count" required>
 {{ values.question }}</textarea>
+                    </div>
                     {{ error("question") }}
                     <div class="field-hint" id="question-count">Maximum {{ max_question }} characters</div>
                 </div>
 
                 <button type="submit" class="submit-btn">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 20 4l-6 16-3.5-7L3.5 12Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
                     Submit Enquiry
                 </button>
             </form>
@@ -642,6 +786,34 @@ HTML_FORM = """
         question.addEventListener("input", updateCounter);
         updateCounter();
 
+        const liveClock = document.getElementById("live-clock");
+        function updateLiveClock() {
+            const now = new Date();
+            const date = now.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+            const time = now.toLocaleTimeString(undefined, { hour12: false });
+            liveClock.textContent = date + " · " + time;
+        }
+        updateLiveClock();
+        setInterval(updateLiveClock, 1000);
+
+        const snowfall = document.getElementById("snowfall");
+        const FLAKE_COUNT = 45;
+        for (let i = 0; i < FLAKE_COUNT; i++) {
+            const flake = document.createElement("span");
+            flake.className = "snowflake";
+            flake.textContent = "❄";
+            const size = (Math.random() * 10 + 10).toFixed(1);
+            const fallDuration = (Math.random() * 6 + 7).toFixed(2);
+            const swayDuration = (Math.random() * 3 + 2).toFixed(2);
+            const delay = (Math.random() * 10).toFixed(2);
+            flake.style.left = (Math.random() * 100).toFixed(2) + "%";
+            flake.style.fontSize = size + "px";
+            flake.style.opacity = (Math.random() * 0.5 + 0.4).toFixed(2);
+            flake.style.animationDuration = fallDuration + "s, " + swayDuration + "s";
+            flake.style.animationDelay = "-" + delay + "s, -" + delay + "s";
+            snowfall.appendChild(flake);
+        }
+
         let cityTimer;
         cityInput.addEventListener("input", function () {
             clearTimeout(cityTimer);
@@ -675,10 +847,13 @@ HTML_THANKYOU = """
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enquiry Submitted - DevOps Course</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             background: #000000;
             min-height: 100vh;
             display: flex;
@@ -703,7 +878,7 @@ HTML_THANKYOU = """
         .submit-another {
             display: inline-block;
             padding: 14px 28px;
-            background: linear-gradient(135deg, #ff2d55 0%, #ff375f 100%);
+            background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
             border-radius: 14px;
             color: white;
             font-size: 16px;
@@ -713,7 +888,7 @@ HTML_THANKYOU = """
         }
         .submit-another:hover {
             transform: translateY(-2px);
-            box-shadow: 0 12px 20px rgba(255,45,85,0.4);
+            box-shadow: 0 12px 20px rgba(139,92,246,0.4);
         }
     </style>
 </head>
