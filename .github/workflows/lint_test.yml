@@ -1,0 +1,34 @@
+# Goal: Lint Python code with Ruff and run tests with pytest
+# across the Python 3.12 / 3.13 / 3.14 matrix.
+
+name: Lint and Test
+
+on:
+  workflow_call:
+
+jobs:
+  CI-Code-Linter-and-Test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run code linting
+        run: ruff check .
+
+      - name: Run tests
+        run: pytest

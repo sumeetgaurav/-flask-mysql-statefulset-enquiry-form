@@ -1,0 +1,11 @@
+[tool.pytest.ini_options]
+addopts = "--strict-markers --cov=app --cov-report=term-missing --cov-fail-under=80"
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+omit = ["tests/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
