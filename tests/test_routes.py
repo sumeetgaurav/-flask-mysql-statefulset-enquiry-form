@@ -16,15 +16,18 @@ def test_home_get_renders_form(client):
     assert b"Submit Enquiry" in response.data
 
 
-def test_home_get_shows_success_message_when_submitted(client):
-    response = client.get("/?submitted=1")
-    assert b"Thank you! Your enquiry has been submitted successfully." in response.data
-
-
 def test_home_post_valid_data_redirects(client, no_side_effects):
     response = client.post("/", data=VALID_FORM_DATA)
     assert response.status_code == 303
-    assert response.headers["Location"].endswith("/?submitted=1")
+    assert response.headers["Location"].endswith("/thank-you")
+
+
+def test_thank_you_page_renders(client):
+    response = client.get("/thank-you")
+    assert response.status_code == 200
+    assert b"Thank you for your message!" in response.data
+    assert b"Our team will revert back within 24 hrs." in response.data
+    assert b'href="/"' in response.data
 
 
 def test_home_post_missing_fields_returns_400(client, no_side_effects):

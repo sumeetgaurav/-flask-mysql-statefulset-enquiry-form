@@ -346,19 +346,6 @@ HTML_FORM = """
             box-shadow: 0 8px 12px rgba(255,45,85,0.4);
         }
 
-        /* Success Message */
-        .success-message {
-            background: rgba(48, 209, 88, 0.1);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(48, 209, 88, 0.3);
-            border-radius: 16px;
-            padding: 1.5rem;
-            margin-bottom: 2rem;
-            color: #30d158;
-            text-align: center;
-            animation: slideDown 0.5s ease-out;
-        }
-
         /* Featured Content */
         .featured-content {
             display: grid;
@@ -545,11 +532,6 @@ HTML_FORM = """
             <p class="hero-subtitle">Have a question about the course? Send it to us here.</p>
         </div>
 
-        {% if submitted %}
-        <div class="success-message" role="status">
-            ✅ Thank you! Your enquiry has been submitted successfully.
-        </div>
-        {% endif %}
         {% if form_error %}
         <div class="error-message" role="alert">{{ form_error }}</div>
         {% endif %}
@@ -682,6 +664,66 @@ HTML_FORM = """
         const firstInvalid = form.querySelector(".invalid");
         if (firstInvalid) firstInvalid.focus();
     </script>
+</body>
+</html>
+"""
+
+HTML_THANKYOU = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enquiry Submitted - DevOps Course</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #000000;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .card {
+            width: 100%;
+            max-width: 560px;
+            padding: 3rem;
+            text-align: center;
+            background: rgba(20, 20, 25, 0.7);
+            backdrop-filter: blur(20px);
+            border-radius: 24px;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+        }
+        .icon { font-size: 48px; margin-bottom: 1.5rem; }
+        h1 { color: white; font-size: 28px; font-weight: 600; margin-bottom: 1rem; }
+        p { color: rgba(255,255,255,0.7); font-size: 16px; line-height: 1.6; margin-bottom: 2rem; }
+        .submit-another {
+            display: inline-block;
+            padding: 14px 28px;
+            background: linear-gradient(135deg, #ff2d55 0%, #ff375f 100%);
+            border-radius: 14px;
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .submit-another:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 20px rgba(255,45,85,0.4);
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="icon">✅</div>
+        <h1>Thank you for your message!</h1>
+        <p>Our team will revert back within 24 hrs.</p>
+        <a class="submit-another" href="{{ url_for('home') }}">Submit another request</a>
+    </div>
 </body>
 </html>
 """
@@ -879,13 +921,12 @@ def send_enquiry_email(enquiry):
 
 # ---------- Routes ----------
 
-def render_form(values=None, errors=None, form_error="", submitted=False):
+def render_form(values=None, errors=None, form_error=""):
     return render_template_string(
         HTML_FORM,
         values=values or {},
         errors=errors or {},
         form_error=form_error,
-        submitted=submitted,
         max_question=MAX_QUESTION_LENGTH,
         default_country=COUNTRIES.get(DEFAULT_PHONE_REGION, DEFAULT_PHONE_REGION),
     )
@@ -894,7 +935,7 @@ def render_form(values=None, errors=None, form_error="", submitted=False):
 @app.route("/", methods=["GET", "POST"])
 def home():
     if request.method == "GET":
-        return render_form(submitted=request.args.get("submitted") == "1")
+        return render_form()
 
     values, errors = {}, {}
     for field, validator in VALIDATORS.items():
@@ -920,7 +961,12 @@ def home():
         app.logger.exception("Could not send enquiry notification email")
 
     # Redirect so that refreshing the page doesn't submit the enquiry twice.
-    return redirect(url_for("home", submitted=1), code=303)
+    return redirect(url_for("thank_you"), code=303)
+
+
+@app.route("/thank-you")
+def thank_you():
+    return render_template_string(HTML_THANKYOU)
 
 
 @app.route("/validate", methods=["POST"])
