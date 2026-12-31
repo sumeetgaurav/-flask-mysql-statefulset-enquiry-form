@@ -3,6 +3,7 @@ import re
 import smtplib
 import sys
 import unicodedata
+from datetime import datetime, timezone
 from email.message import EmailMessage
 
 import geonamescache
@@ -506,6 +507,104 @@ HTML_FORM = """
             font-size: 12px;
         }
 
+        /* Side Images (fill the blank gutters either side of the content) */
+        .side-image {
+            position: fixed;
+            top: 0;
+            height: 100vh;
+            width: clamp(140px, 15vw, 240px);
+            object-fit: cover;
+            z-index: 3;
+            opacity: 0.85;
+            pointer-events: none;
+        }
+
+        .side-image-left {
+            left: 0;
+            box-shadow: 10px 0 40px rgba(0,0,0,0.5);
+        }
+
+        .side-image-right {
+            right: 0;
+            box-shadow: -10px 0 40px rgba(0,0,0,0.5);
+        }
+
+        @media (max-width: 1100px) {
+            .side-image {
+                display: none;
+            }
+        }
+
+        /* Footer */
+        .site-footer {
+            margin-top: 3rem;
+            padding: 2.5rem 2rem 2rem;
+            text-align: center;
+            background: rgba(255,255,255,0.03);
+            backdrop-filter: blur(16px);
+            border-top: 1px solid rgba(139,92,246,0.25);
+            border-radius: 24px 24px 0 0;
+            animation: fadeInUp 1s ease-out 0.4s both;
+        }
+
+        .footer-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 0.75rem;
+        }
+
+        .footer-brand svg {
+            width: 22px;
+            height: 22px;
+            color: #a78bfa;
+        }
+
+        .footer-brand span {
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .footer-tagline {
+            color: rgba(255,255,255,0.55);
+            font-size: 14px;
+            max-width: 440px;
+            margin: 0 auto 1.5rem;
+            line-height: 1.6;
+        }
+
+        .footer-divider {
+            width: 64px;
+            height: 2px;
+            margin: 0 auto 1.5rem;
+            background: linear-gradient(90deg, #6d28d9, #8b5cf6);
+            border-radius: 2px;
+        }
+
+        .footer-bottom {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem 1.25rem;
+            color: rgba(255,255,255,0.45);
+            font-size: 13px;
+        }
+
+        .footer-contact {
+            color: #c4b5fd;
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.3s ease;
+        }
+
+        .footer-contact:hover {
+            color: #ffffff;
+            text-decoration: underline;
+        }
+
         /* Animations */
         @keyframes fadeInUp {
             from {
@@ -601,6 +700,11 @@ HTML_FORM = """
             .featured-content {
                 grid-template-columns: 1fr;
             }
+
+            .site-footer {
+                margin-top: 2rem;
+                padding: 2rem 1.25rem 1.5rem;
+            }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -637,6 +741,10 @@ HTML_FORM = """
 
     <!-- Snowfall -->
     <div class="snowfall" id="snowfall"></div>
+
+    <!-- Side Images -->
+    <img class="side-image side-image-left" src="https://images.pexels.com/photos/1181244/pexels-photo-1181244.jpeg?auto=compress&cs=tinysrgb&w=800" alt="" aria-hidden="true" loading="lazy">
+    <img class="side-image side-image-right" src="https://images.pexels.com/photos/325229/pexels-photo-325229.jpeg?auto=compress&cs=tinysrgb&w=800" alt="" aria-hidden="true" loading="lazy">
 
     <!-- Main Container -->
     <div class="container">
@@ -746,6 +854,22 @@ HTML_FORM = """
                 <p class="feature-desc">Infrastructure as code</p>
             </div>
         </div>
+
+        <!-- Footer -->
+        <footer class="site-footer">
+            <div class="footer-brand">
+                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M12 12C10 9 8.5 7.5 6.5 7.5A4.5 4.5 0 0 0 6.5 16.5C8.5 16.5 10 15 12 12C14 9 15.5 7.5 17.5 7.5A4.5 4.5 0 0 1 17.5 16.5C15.5 16.5 14 15 12 12Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+                <span>DevOps Course</span>
+            </div>
+            <p class="footer-tagline">Practical, hands-on training in CI/CD, Docker &amp; Kubernetes — taught by people who run production pipelines.</p>
+            <div class="footer-divider"></div>
+            <div class="footer-bottom">
+                <span>&copy; {{ year }} DevOps Course. All rights reserved.</span>
+                <a class="footer-contact" href="mailto:{{ contact_email }}">Contact us</a>
+            </div>
+        </footer>
     </div>
 
     <script>
@@ -857,11 +981,14 @@ HTML_THANKYOU = """
             background: #000000;
             min-height: 100vh;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             padding: 20px;
         }
         .card {
+            position: relative;
+            z-index: 1;
             width: 100%;
             max-width: 560px;
             padding: 3rem;
@@ -890,15 +1017,58 @@ HTML_THANKYOU = """
             transform: translateY(-2px);
             box-shadow: 0 12px 20px rgba(139,92,246,0.4);
         }
+        .mini-footer {
+            position: relative;
+            z-index: 1;
+            margin-top: 2rem;
+            text-align: center;
+            color: rgba(255,255,255,0.4);
+            font-size: 13px;
+        }
+        .mini-footer a {
+            color: #c4b5fd;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .mini-footer a:hover {
+            color: #ffffff;
+            text-decoration: underline;
+        }
+        .side-image {
+            position: fixed;
+            top: 0;
+            height: 100vh;
+            width: clamp(140px, 15vw, 240px);
+            object-fit: cover;
+            z-index: 0;
+            opacity: 0.85;
+            pointer-events: none;
+        }
+        .side-image-left {
+            left: 0;
+            box-shadow: 10px 0 40px rgba(0,0,0,0.5);
+        }
+        .side-image-right {
+            right: 0;
+            box-shadow: -10px 0 40px rgba(0,0,0,0.5);
+        }
+        @media (max-width: 1100px) {
+            .side-image {
+                display: none;
+            }
+        }
     </style>
 </head>
 <body>
+    <img class="side-image side-image-left" src="https://images.pexels.com/photos/1181244/pexels-photo-1181244.jpeg?auto=compress&cs=tinysrgb&w=800" alt="" aria-hidden="true" loading="lazy">
+    <img class="side-image side-image-right" src="https://images.pexels.com/photos/325229/pexels-photo-325229.jpeg?auto=compress&cs=tinysrgb&w=800" alt="" aria-hidden="true" loading="lazy">
     <div class="card">
         <div class="icon">✅</div>
         <h1>Thank you for your message!</h1>
         <p>Our team will revert back within 24 hrs.</p>
         <a class="submit-another" href="{{ url_for('home') }}">Submit another request</a>
     </div>
+    <p class="mini-footer">&copy; {{ year }} DevOps Course &nbsp;·&nbsp; <a href="mailto:{{ contact_email }}">Contact us</a></p>
 </body>
 </html>
 """
@@ -1104,6 +1274,8 @@ def render_form(values=None, errors=None, form_error=""):
         form_error=form_error,
         max_question=MAX_QUESTION_LENGTH,
         default_country=COUNTRIES.get(DEFAULT_PHONE_REGION, DEFAULT_PHONE_REGION),
+        year=datetime.now(timezone.utc).year,
+        contact_email=NOTIFY_EMAIL,
     )
 
 
@@ -1141,7 +1313,11 @@ def home():
 
 @app.route("/thank-you")
 def thank_you():
-    return render_template_string(HTML_THANKYOU)
+    return render_template_string(
+        HTML_THANKYOU,
+        year=datetime.now(timezone.utc).year,
+        contact_email=NOTIFY_EMAIL,
+    )
 
 
 @app.route("/validate", methods=["POST"])
