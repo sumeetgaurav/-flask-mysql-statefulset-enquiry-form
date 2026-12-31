@@ -1,0 +1,33 @@
+# Goal: SSH into the EC2-hosted Kubernetes node and roll out the track whose
+# image Docker-Build-and-Push just updated, so the new image actually gets pulled.
+
+name: Deploy to EC2
+
+on:
+  workflow_call:
+    secrets:
+      EC2_HOST:
+        required: true
+      EC2_USERNAME:
+        required: true
+      EC2_SSH_KEY:
+        required: true
+
+jobs:
+  Rollout-Restart:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restart the updated track and wait for rollout
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            if [ "${{ github.ref_name }}" = "canary" ]; then
+              kubectl rollout restart deployment app-v2
+              kubectl rollout status deployment app-v2 --timeout=120s
+            else
+              kubectl rollout restart deployment app-v1
+              kubectl rollout status deployment app-v1 --timeout=120s
+            fi

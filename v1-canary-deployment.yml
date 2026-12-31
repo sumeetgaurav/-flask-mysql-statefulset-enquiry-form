@@ -19,6 +19,7 @@ spec:
       containers:
         - name: flask
           image: sumeetgaurav/statefulset-enquiry-form:v1-canary
+          imagePullPolicy: Always
           ports:
             - containerPort: 5000
           envFrom:

@@ -95,15 +95,16 @@ deployment**: two versions live at once, with traffic split between them by repl
 | `app.py` | Flask enquiry-form application (form validation + MySQL persistence + email notification) |
 | `requirements.txt` | Python dependencies for `app.py` — lives next to every `Dockerfile` that builds it |
 | `Dockerfile` | Container image build definition for the Flask app |
-| `v1-canary-deployment.yml` | Stable-track Deployment (`app-v1`, `version: v1`) running the Flask app, wired to the ConfigMap/Secret |
-| `v2-canary-deployment.yml` | Canary-track Deployment (`app-v2`, `version: v2`) running the Flask app, same ConfigMap/Secret, independent replica count for traffic-ratio canary |
+| `v1-canary-deployment.yml` | Stable-track Deployment (`app-v1`, `version: v1`) running the Flask app, wired to the ConfigMap/Secret, `imagePullPolicy: Always` so a rollout restart always fetches the latest `:v1-canary` image |
+| `v2-canary-deployment.yml` | Canary-track Deployment (`app-v2`, `version: v2`) running the Flask app, same ConfigMap/Secret, independent replica count for traffic-ratio canary, `imagePullPolicy: Always` so a rollout restart always fetches the latest `:v2-canary` image |
 | `service.yml` | LoadBalancer Service exposing the Flask app on port `5000` |
-| `.github/workflows/ci-cd.yml` | Orchestrator workflow — calls every stage below in order, triggered on push to `main`/`canary` and on PRs into `main` |
+| `.github/workflows/ci-cd.yml` | Orchestrator workflow — calls every stage below in order, triggered only on push to `main`/`canary` (not on pull requests) |
 | `.github/workflows/secret_scan.yml` | Stage 1 — scans for committed secrets (Gitleaks) |
 | `.github/workflows/trivy_fs_scan.yml` | Stage 2 — scans the repo/dependencies for known CVEs (Trivy, filesystem mode) |
 | `.github/workflows/lint_test.yml` | Stage 3 — lints (Ruff) and runs the pytest suite across Python 3.12/3.13/3.14 |
 | `.github/workflows/sonar_scan.yml` | Stage 4 — SonarCloud static analysis (SAST / code quality) |
 | `.github/workflows/docker.yml` | Stages 5–7 — builds the Docker image, scans it (Trivy, image mode), and pushes it to Docker Hub |
+| `.github/workflows/deploy.yml` | Stage 8 — SSHes into the EC2 node and restarts the Deployment for the branch that just shipped, so the new image is actually pulled and rolled out |
 
 See [CI/CD Pipeline](#cicd-pipeline) below for what each of these actually does, in plain terms.
 
@@ -111,9 +112,9 @@ See [CI/CD Pipeline](#cicd-pipeline) below for what each of these actually does,
 
 ## CI/CD Pipeline
 
-Every push to `main` or `canary` (and every PR into `main`) runs through the same chain of
-automated checks. Each stage only starts if the one before it passed — if anything fails, the
-pipeline stops right there and nothing broken or insecure reaches Docker Hub.
+Every push to `main` or `canary` runs through the same chain of automated checks. Each stage
+only starts if the one before it passed — if anything fails, the pipeline stops right there and
+nothing broken or insecure reaches Docker Hub.
 
 ```
 Push to main or canary
@@ -137,20 +138,24 @@ Push to main or canary
 6. Trivy Image Scan       (docker.yml)          — any known-vulnerable OS/library layers?
      │
      ▼
-7. Push to Docker Hub     (docker.yml)          — only on a real push (not a PR), only if every
-                                                   stage above passed
+7. Push to Docker Hub     (docker.yml)          — only if every stage above passed
+     │
+     ▼
+8. Deploy to EC2          (deploy.yml)          — SSH in and restart the Deployment for the
+                                                   branch that just shipped
 ```
 
 ### What each workflow file does (plain-language)
 
 | File | Stage(s) | What it does |
 |---|---|---|
-| `ci-cd.yml` | Orchestrator | Doesn't scan/build/test anything itself — it just calls the five files below in order, each depending (`needs:`) on the previous one succeeding. This is the one file GitHub Actions actually triggers on push/PR. |
+| `ci-cd.yml` | Orchestrator | Doesn't scan/build/test anything itself — it just calls the files below in order, each depending (`needs:`) on the previous one succeeding. This is the one file GitHub Actions actually triggers, on push to `main`/`canary` only. |
 | `secret_scan.yml` | 1 | Runs **Gitleaks** over the full git history. Fails the build if it finds anything that looks like a committed secret. |
 | `trivy_fs_scan.yml` | 2 | Runs **Trivy** in filesystem mode against the repo and `requirements.txt`. Fails the build on any CRITICAL/HIGH severity CVE that has a fix available. |
 | `lint_test.yml` | 3 | Runs **Ruff** (style/lint rules) and the **pytest** suite (33 tests, 85% coverage) — on Python 3.12, 3.13 and 3.14 in parallel, so a bug that only shows up on one Python version doesn't slip through. |
 | `sonar_scan.yml` | 4 | Sends the code to **SonarCloud** for static analysis — code smells, security hotspots, maintainability — checked against the project's Quality Gate. |
 | `docker.yml` | 5, 6, 7 | Builds the Docker image locally, scans the **built image itself** with Trivy (catches vulnerabilities baked into OS/library layers, not just `requirements.txt`), then — only if triggered by an actual push — logs into Docker Hub and pushes it. |
+| `deploy.yml` | 8 | Only on a real push: SSHes into the EC2 node (`appleboy/ssh-action`) and runs `kubectl rollout restart` on `app-v2` (if the push was to `canary`) or `app-v1` (if it was to `main`), matching the same branch → tag mapping `docker.yml` uses. Without this, the new image sits on Docker Hub untouched — `kubectl apply` alone won't re-pull a tag that's already present on the node. |
 
 ### Branch → image tag mapping (this is what makes the canary split work)
 
@@ -172,6 +177,9 @@ Configure these once under **repo → Settings → Secrets and variables → Act
 | `DOCKERHUB_USERNAME` | `docker.yml` (Docker Hub login) | Your Docker Hub account username |
 | `DOCKERHUB_TOKEN` | `docker.yml` (Docker Hub login) | Docker Hub → Account Settings → Security → New Access Token |
 | `SONAR_TOKEN` | `sonar_scan.yml` | SonarCloud → My Account → Security → Generate Token |
+| `EC2_HOST` | `deploy.yml` (SSH) | Public IP/DNS of the EC2 instance running `kubectl` against your cluster |
+| `EC2_USERNAME` | `deploy.yml` (SSH) | SSH user on that instance (e.g. `ubuntu`) |
+| `EC2_SSH_KEY` | `deploy.yml` (SSH) | Private key (PEM contents) for that user — must have `kubectl` access to the cluster |
 
 No secret is needed for Gitleaks or Trivy — both are free/open-source and need no account.
 
@@ -212,7 +220,9 @@ kubectl scale deploy/app-v2 --replicas=<n>
 ```
 
 In normal use, step 3 is **not** needed manually — pushing to `main`/`canary` on GitHub runs
-the [CI/CD pipeline](#cicd-pipeline) above, which builds and pushes the image for you.
+the [CI/CD pipeline](#cicd-pipeline) above, which builds and pushes the image **and** (via
+`deploy.yml`) SSHes into EC2 to restart the matching Deployment, so the new image is live
+without you running `kubectl` by hand.
 
 ---
 
@@ -423,6 +433,11 @@ plus `secretKeyRef` entries for `DB_USER`, `DB_PASS`, `SMTP_USER`, `SMTP_PASS`. 
 Only the `image` tag and the `version` label differ between the two — the replica count
 ratio (4:1 ≈ 80/20 here) approximates the canary traffic split, shiftable live with
 `kubectl scale deploy/app-v1 --replicas=<n>` / `deploy/app-v2 --replicas=<n>`.
+
+Both set `imagePullPolicy: Always`, so a rollout restart always re-pulls the tag from Docker
+Hub instead of reusing whatever image the node already has cached locally — this is what lets
+`deploy.yml` (CI/CD Pipeline, stage 8) roll out a newly-pushed image just by restarting the
+Deployment, without needing a unique tag per build.
 
 ```bash
 kubectl apply -f v1-canary-deployment.yml

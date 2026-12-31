@@ -1,14 +1,12 @@
 # Goal: Orchestrate the full CI/CD pipeline.
 # Flow: Secret-Scanning -> Trivy-FS-Scan (filesystem) -> Lint/Test -> Sonar-Scan
-#       -> Docker-Build-and-Push (build -> Trivy image scan -> push)
+#       -> Docker-Build-and-Push (build -> Trivy image scan -> push) -> Deploy-to-EC2
 
 name: CICD
 
 on:
   push:
     branches: [main, canary]
-  pull_request:
-    branches: [main]
 
 concurrency:
   group: ci-cd-${{ github.ref }}
@@ -35,3 +33,9 @@ jobs:
     secrets: inherit
     needs: Sonar-Scan
     uses: ./.github/workflows/docker.yml
+
+  Deploy-to-EC2:
+    secrets: inherit
+    needs: Docker-Build-and-Push
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/deploy.yml
