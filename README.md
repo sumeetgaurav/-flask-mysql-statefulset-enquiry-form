@@ -1,14 +1,21 @@
-# ☸️🗄️ StatefulSet Project (Not Production-Grade) — Enquiry Form with MySQL on Dynamically Provisioned EBS Volumes
+# ☸️🗄️ Course Enquiry App — Flask + MySQL StatefulSet, CI/CD Pipeline & Canary Deployment (Not Production-Grade)
 
 A Flask-based "Course Enquiry" web app backed by a MySQL **StatefulSet**, demonstrating stable
 pod identity, stable DNS, and persistent storage via dynamically provisioned AWS EBS volumes.
 Non-sensitive configuration lives in a **ConfigMap**, and all credentials (DB + SMTP) live in
 **Secrets** — nothing is hardcoded in the manifests or the app's defaults.
 
+On top of that, every push runs through an automated **CI/CD pipeline** (GitHub Actions) that
+scans, lints, tests, builds and pushes the app as a Docker image — producing two independent
+image tracks (`v1-canary` = stable, `v2-canary` = canary) so the app can run as a **canary
+deployment**: two versions live at once, with traffic split between them by replica count.
+
 ## Table of Contents
 
 - [Architecture Overview](#architecture-overview)
 - [Repository Files](#repository-files)
+- [CI/CD Pipeline](#cicd-pipeline)
+- [Quick Start (All Commands, End-to-End)](#quick-start-all-commands-end-to-end)
 - [Implementation Steps](#implementation-steps)
   1. [Install Helm](#step-1--install-helm)
   2. [Attach IAM Policy to Worker Node Role](#step-2--attach-iam-policy-to-worker-node-role)
@@ -20,7 +27,7 @@ Non-sensitive configuration lives in a **ConfigMap**, and all credentials (DB + 
   8. [Flask Application](#step-7--python-flask-application)
   9. [Dockerfile](#step-8--dockerfile)
   10. [Build & Push the Image](#step-9--build--push-image)
-  11. [Deploy the App (2 Replicas)](#step-10--deployment-2-app-pods)
+  11. [Deployments (Canary: Stable + Canary Tracks)](#step-10--deployments-canary-stable--canary-tracks)
   12. [Expose the App](#step-11--service-for-app)
   13. [Email Notification on Submission](#step-11b--email-notification-on-submission)
   14. [Verify Persistence](#step-12--persistence-verification)
@@ -91,6 +98,121 @@ Non-sensitive configuration lives in a **ConfigMap**, and all credentials (DB + 
 | `v1-canary-deployment.yml` | Stable-track Deployment (`app-v1`, `version: v1`) running the Flask app, wired to the ConfigMap/Secret |
 | `v2-canary-deployment.yml` | Canary-track Deployment (`app-v2`, `version: v2`) running the Flask app, same ConfigMap/Secret, independent replica count for traffic-ratio canary |
 | `service.yml` | LoadBalancer Service exposing the Flask app on port `5000` |
+| `.github/workflows/ci-cd.yml` | Orchestrator workflow — calls every stage below in order, triggered on push to `main`/`canary` and on PRs into `main` |
+| `.github/workflows/secret_scan.yml` | Stage 1 — scans for committed secrets (Gitleaks) |
+| `.github/workflows/trivy_fs_scan.yml` | Stage 2 — scans the repo/dependencies for known CVEs (Trivy, filesystem mode) |
+| `.github/workflows/lint_test.yml` | Stage 3 — lints (Ruff) and runs the pytest suite across Python 3.12/3.13/3.14 |
+| `.github/workflows/sonar_scan.yml` | Stage 4 — SonarCloud static analysis (SAST / code quality) |
+| `.github/workflows/docker.yml` | Stages 5–7 — builds the Docker image, scans it (Trivy, image mode), and pushes it to Docker Hub |
+
+See [CI/CD Pipeline](#cicd-pipeline) below for what each of these actually does, in plain terms.
+
+---
+
+## CI/CD Pipeline
+
+Every push to `main` or `canary` (and every PR into `main`) runs through the same chain of
+automated checks. Each stage only starts if the one before it passed — if anything fails, the
+pipeline stops right there and nothing broken or insecure reaches Docker Hub.
+
+```
+Push to main or canary
+     │
+     ▼
+1. Secret Scanning        (secret_scan.yml)     — did anyone commit a password/API key/token?
+     │
+     ▼
+2. Trivy Filesystem Scan  (trivy_fs_scan.yml)   — any known-vulnerable Python packages?
+     │
+     ▼
+3. Lint + Test            (lint_test.yml)       — does the code pass style checks and all tests?
+     │
+     ▼
+4. SonarCloud Scan        (sonar_scan.yml)      — deeper static code-quality/security check
+     │
+     ▼
+5. Docker Build           (docker.yml)          — build the image
+     │
+     ▼
+6. Trivy Image Scan       (docker.yml)          — any known-vulnerable OS/library layers?
+     │
+     ▼
+7. Push to Docker Hub     (docker.yml)          — only on a real push (not a PR), only if every
+                                                   stage above passed
+```
+
+### What each workflow file does (plain-language)
+
+| File | Stage(s) | What it does |
+|---|---|---|
+| `ci-cd.yml` | Orchestrator | Doesn't scan/build/test anything itself — it just calls the five files below in order, each depending (`needs:`) on the previous one succeeding. This is the one file GitHub Actions actually triggers on push/PR. |
+| `secret_scan.yml` | 1 | Runs **Gitleaks** over the full git history. Fails the build if it finds anything that looks like a committed secret. |
+| `trivy_fs_scan.yml` | 2 | Runs **Trivy** in filesystem mode against the repo and `requirements.txt`. Fails the build on any CRITICAL/HIGH severity CVE that has a fix available. |
+| `lint_test.yml` | 3 | Runs **Ruff** (style/lint rules) and the **pytest** suite (33 tests, 85% coverage) — on Python 3.12, 3.13 and 3.14 in parallel, so a bug that only shows up on one Python version doesn't slip through. |
+| `sonar_scan.yml` | 4 | Sends the code to **SonarCloud** for static analysis — code smells, security hotspots, maintainability — checked against the project's Quality Gate. |
+| `docker.yml` | 5, 6, 7 | Builds the Docker image locally, scans the **built image itself** with Trivy (catches vulnerabilities baked into OS/library layers, not just `requirements.txt`), then — only if triggered by an actual push — logs into Docker Hub and pushes it. |
+
+### Branch → image tag mapping (this is what makes the canary split work)
+
+| Push branch | Tags pushed to Docker Hub | Track |
+|---|---|---|
+| `main` | `:latest`, `:v1-canary`, `:sha-<commit>` | Stable (current UI) |
+| `canary` | `:v2-canary`, `:sha-<commit>` | Canary (new UI being tested) |
+
+`docker.yml` picks the right tag set automatically by checking which branch triggered the run
+(`github.ref_name`) — no manual tagging step needed. The `:sha-<commit>` tag is pushed either
+way, so any specific commit's image can always be pinned/rolled back to.
+
+### GitHub repo secrets this pipeline needs
+
+Configure these once under **repo → Settings → Secrets and variables → Actions**:
+
+| Secret | Used by | Where to get it |
+|---|---|---|
+| `DOCKERHUB_USERNAME` | `docker.yml` (Docker Hub login) | Your Docker Hub account username |
+| `DOCKERHUB_TOKEN` | `docker.yml` (Docker Hub login) | Docker Hub → Account Settings → Security → New Access Token |
+| `SONAR_TOKEN` | `sonar_scan.yml` | SonarCloud → My Account → Security → Generate Token |
+
+No secret is needed for Gitleaks or Trivy — both are free/open-source and need no account.
+
+---
+
+## Quick Start (All Commands, End-to-End)
+
+Everything below, in the order you'd actually run it, assuming a working Kubernetes cluster
+with `kubectl` access and the AWS EBS CSI driver already installed (see
+[Step 1](#step-1--install-helm)–[Step 3](#step-3--install-aws-ebs-csi-driver) if not).
+
+```bash
+# 1. Apply the Kubernetes manifests, in dependency order
+kubectl apply -f storageclass.yml
+kubectl apply -f mysql-headless.yml
+kubectl apply -f configmap.yml
+kubectl apply -f secret.yml                 # fill in real values first — see Step 6b
+kubectl apply -f mysql-statefulset.yml
+kubectl apply -f v1-canary-deployment.yml
+kubectl apply -f v2-canary-deployment.yml
+kubectl apply -f service.yml
+
+# 2. Verify everything came up
+kubectl get pvc                              # should show Bound
+kubectl get pods -o wide                     # mysql-0, app-v1-*, app-v2-* all Running
+kubectl get svc flask-service                 # check EXTERNAL-IP
+
+# 3. (Only if you're building/pushing the image yourself, instead of via CI)
+docker build -t sumeetgaurav/statefulset-enquiry-form:v1-canary .
+docker push sumeetgaurav/statefulset-enquiry-form:v1-canary
+
+# 4. Open the app
+#    http://<external-ip>:5000
+
+# 5. Shift canary traffic by replica count, any time
+kubectl scale deploy/app-v1 --replicas=<n>
+kubectl scale deploy/app-v2 --replicas=<n>
+```
+
+In normal use, step 3 is **not** needed manually — pushing to `main`/`canary` on GitHub runs
+the [CI/CD pipeline](#cicd-pipeline) above, which builds and pushes the image for you.
 
 ---
 
@@ -360,7 +482,7 @@ sees a success message; only the email is skipped (logged as a warning/exception
 
 ```bash
 kubectl apply -f secret.yml
-kubectl rollout restart deployment python-flask-app
+kubectl rollout restart deployment app-v1 app-v2
 ```
 
 > If the app logs show no SMTP error at all and the email still doesn't arrive, Gmail accepted
