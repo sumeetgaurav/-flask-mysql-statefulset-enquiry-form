@@ -111,8 +111,8 @@ Today (phase 1), only `:latest` (+ `:sha-<short-sha>`) is pushed — `:live` is 
 
 - [x] **Write real pytest tests for `app.py`** — 33 tests added (`tests/test_validators.py`, `tests/test_routes.py`), 85% branch coverage, enforced via `--cov-fail-under=80` in `pyproject.toml`. Verified passing locally on Python 3.14.
 - [x] Confirm Docker Hub namespace/repo name — see §6.
-- [ ] Complete SonarCloud org/project setup (§5) and add `SONAR_TOKEN`.
-- [ ] Add `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets.
+- [x] `sonar-project.properties` created at repo root (projectKey `sumeetgaurav_-flask-mysql-statefulset-enquiry-form`, org `sumeetgaurav`).
+- [ ] Add `SONAR_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` as GitHub Actions repo secrets (Settings → Secrets and variables → Actions) — not done by Claude since it has no GitHub write access; values were shared in chat and should be added manually, then consider rotating them since they passed through this conversation.
 - [ ] Decide branch protection rule on `main` (recommended: require this workflow to pass before merge, once it's stable).
 
 ## 8. Phase 2 (future, not building now) — Canary deployment
