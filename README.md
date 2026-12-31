@@ -35,19 +35,21 @@ Non-sensitive configuration lives in a **ConfigMap**, and all credentials (DB + 
 ## Architecture Overview
 
 ```
-                         ┌───────────────────────┐
-  Client ──> NodePort ──>│   flask-service (Svc)  │
-   :30007                └───────────┬───────────┘
-                                      │
-                        ┌─────────────┴─────────────┐
-                        │                            │
-                 ┌──────▼──────┐            ┌────────▼────┐
-                 │ flask pod-1 │            │ flask pod-2 │   (Deployment, 2 replicas)
-                 └──────┬──────┘            └──────┬──────┘
-                        │        DB_HOST=mysql-0.mysql-headless
-                        │        config from ConfigMap + Secret (below)
-                        └─────────────┬──────────────┘
-                                      │
+                    ┌───────────────────────┐
+  Client ──> LB ──> │   flask-service (Svc)  │
+    :5000           └───────────┬───────────┘
+                                 │
+                   ┌─────────────┴─────────────┐
+                   │                            │
+            ┌──────▼──────┐            ┌────────▼────────┐
+            │ app-v1 pods │            │   app-v2 pods   │
+            │ version: v1 │            │   version: v2   │
+            └──────┬──────┘            └────────┬────────┘
+            (Deployment, 4 replicas)   (Deployment, 1 replica — canary)
+                   │        DB_HOST=mysql-0.mysql-headless
+                   │        config from ConfigMap + Secret (below)
+                   └─────────────┬──────────────┘
+                                 │
                          ┌────────────▼────────────┐
                          │  mysql-headless (Svc)    │  clusterIP: None
                          └────────────┬────────────┘
@@ -86,8 +88,9 @@ Non-sensitive configuration lives in a **ConfigMap**, and all credentials (DB + 
 | `app.py` | Flask enquiry-form application (form validation + MySQL persistence + email notification) |
 | `requirements.txt` | Python dependencies for `app.py` — lives next to every `Dockerfile` that builds it |
 | `Dockerfile` | Container image build definition for the Flask app |
-| `deployment.yml` | Deployment running 2 replicas of the Flask app, wired to the ConfigMap/Secret |
-| `service.yml` | NodePort Service exposing the Flask app on `30007` |
+| `v1-canary-deployment.yml` | Stable-track Deployment (`app-v1`, `version: v1`) running the Flask app, wired to the ConfigMap/Secret |
+| `v2-canary-deployment.yml` | Canary-track Deployment (`app-v2`, `version: v2`) running the Flask app, same ConfigMap/Secret, independent replica count for traffic-ratio canary |
+| `service.yml` | LoadBalancer Service exposing the Flask app on port `5000` |
 
 ---
 
@@ -246,7 +249,7 @@ DB_NAME = os.getenv("DB_NAME", "appdb")
 - `.mysql-headless` → headless service name
 - Kubernetes DNS resolves this directly to the pod's IP — no hardcoded IPs required
 - In the cluster, `DB_HOST`/`DB_NAME` come from the `flask-app-config` ConfigMap and
-  `DB_USER`/`DB_PASS` come from the `mysql-credentials` Secret (`deployment.yml`); the
+  `DB_USER`/`DB_PASS` come from the `mysql-credentials` Secret (`v1-canary-deployment.yml`/`v2-canary-deployment.yml`); the
   hardcoded defaults above only apply when running `app.py` outside Kubernetes
 
 ### Step 8 – Dockerfile
@@ -283,25 +286,35 @@ docker build -t sumeetgaurav/statefulset-enquiry-form:latest .
 docker push sumeetgaurav/statefulset-enquiry-form:latest
 ```
 
-### Step 10 – Deployment (2 App Pods)
+### Step 10 – Deployments (canary: stable + canary tracks)
 
-File: [`deployment.yml`](./deployment.yml)
+Files: [`v1-canary-deployment.yml`](./v1-canary-deployment.yml) (`app-v1`, `version: v1`,
+image `:v1-canary`, 4 replicas) and [`v2-canary-deployment.yml`](./v2-canary-deployment.yml)
+(`app-v2`, `version: v2`, image `:v2-canary`, 1 replica).
 
-Runs 2 stateless Flask replicas — both connect to the **same** `mysql-0.mysql-headless`
-backend, since the app itself holds no state. Configuration is injected entirely from
-Step 6b: `envFrom.configMapRef: flask-app-config` for the non-sensitive settings, plus
-`secretKeyRef` entries for `DB_USER`, `DB_PASS`, `SMTP_USER`, `SMTP_PASS`. This means
-**`configmap.yml` and `secret.yml` must already exist** before this manifest is applied.
+Both are stateless Flask replicas that connect to the **same** `mysql-0.mysql-headless`
+backend, since the app itself holds no state. Configuration is injected identically in
+both from Step 6b: `envFrom.configMapRef: flask-app-config` for the non-sensitive settings,
+plus `secretKeyRef` entries for `DB_USER`, `DB_PASS`, `SMTP_USER`, `SMTP_PASS`. This means
+**`configmap.yml` and `secret.yml` must already exist** before either manifest is applied.
+
+Only the `image` tag and the `version` label differ between the two — the replica count
+ratio (4:1 ≈ 80/20 here) approximates the canary traffic split, shiftable live with
+`kubectl scale deploy/app-v1 --replicas=<n>` / `deploy/app-v2 --replicas=<n>`.
 
 ```bash
-kubectl apply -f deployment.yml
+kubectl apply -f v1-canary-deployment.yml
+kubectl apply -f v2-canary-deployment.yml
 ```
 
 ### Step 11 – Service for App
 
 File: [`service.yml`](./service.yml)
 
-Exposes the Flask Deployment via `NodePort 30007`.
+Exposes both Flask Deployments via a `LoadBalancer` Service on port `5000`. Its selector
+is just `app: flask` (no `version` key), so it load-balances across whichever
+`app-v1`/`app-v2` pods are Ready — that's what makes the replica-count ratio above
+actually control traffic split.
 
 ```bash
 kubectl apply -f service.yml
@@ -310,8 +323,13 @@ kubectl apply -f service.yml
 **Access:**
 
 ```
-http://<node-ip>:30007
+http://<external-ip>:5000
 ```
+
+On a cloud-managed cluster (EKS/GKE/AKS) `kubectl get svc flask-service` will populate
+`EXTERNAL-IP` automatically. On a local cluster with no cloud load-balancer controller
+(minikube/kind, no MetalLB), `EXTERNAL-IP` stays `<pending>` — use `minikube tunnel` or
+`kubectl port-forward svc/flask-service 5000:5000` instead.
 
 ### Step 11b – Email Notification on Submission
 
@@ -439,8 +457,8 @@ Apply in this order — each step depends on something created by the step befor
 | 3 | `configmap.yml` | `flask-app-config` is read by both the MySQL StatefulSet and the Flask Deployment — must exist first |
 | 4 | `secret.yml` | `mysql-credentials`/`smtp-credentials` are read by both workloads too — must exist first |
 | 5 | `mysql-statefulset.yml` | Creates `mysql-0`, which needs the StorageClass, headless Service, ConfigMap and Secret already in place |
-| 6 | `deployment.yml` | Starts the Flask app pods, which need the ConfigMap/Secret and (functionally) a reachable `mysql-0` |
-| 7 | `service.yml` | Exposes the already-running Flask Deployment to the outside world via NodePort |
+| 6 | `v1-canary-deployment.yml` / `v2-canary-deployment.yml` | Start the Flask app pods (stable + canary), which need the ConfigMap/Secret and (functionally) a reachable `mysql-0` |
+| 7 | `service.yml` | Exposes the already-running Flask Deployments to the outside world via LoadBalancer |
 
 ```bash
 kubectl apply -f storageclass.yml
@@ -448,7 +466,8 @@ kubectl apply -f mysql-headless.yml
 kubectl apply -f configmap.yml
 kubectl apply -f secret.yml
 kubectl apply -f mysql-statefulset.yml
-kubectl apply -f deployment.yml
+kubectl apply -f v1-canary-deployment.yml
+kubectl apply -f v2-canary-deployment.yml
 kubectl apply -f service.yml
 ```
 
@@ -636,7 +655,8 @@ Lists local images — used to confirm the build succeeded and check the image s
 ```bash
 sudo docker push sumeetgaurav/statefulset-enquiry-form:latest
 ```
-Pushes the built image to Docker Hub, making it pullable by the cluster's `deployment.yml`.
+Pushes the built image to Docker Hub, making it pullable by the cluster's
+`v1-canary-deployment.yml`/`v2-canary-deployment.yml`.
 
 ---
 

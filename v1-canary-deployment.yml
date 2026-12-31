@@ -1,22 +1,24 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: python-flask-app
+  name: app-v1
 spec:
-  replicas: 2	#all the replicas will connect to same headless service. 
+  replicas: 4	# stable track, ~80% of traffic (ratio controlled via replica count, see service.yml)
 
   selector:
     matchLabels:
       app: flask
+      version: v1
 
   template:
     metadata:
       labels:
         app: flask
+        version: v1
     spec:
       containers:
         - name: flask
-          image: sumeetgaurav/statefulset-enquiry-form:latest
+          image: sumeetgaurav/statefulset-enquiry-form:v1-canary
           ports:
             - containerPort: 5000
           envFrom:

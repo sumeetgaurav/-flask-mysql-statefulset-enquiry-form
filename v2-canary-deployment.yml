@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-v2
+spec:
+  replicas: 1	# canary track, ~20% of traffic (ratio controlled via replica count, see service.yml)
+
+  selector:
+    matchLabels:
+      app: flask
+      version: v2
+
+  template:
+    metadata:
+      labels:
+        app: flask
+        version: v2
+    spec:
+      containers:
+        - name: flask
+          image: sumeetgaurav/statefulset-enquiry-form:v2-canary
+          ports:
+            - containerPort: 5000
+          envFrom:
+            - configMapRef:
+                name: flask-app-config
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: db-user
+            - name: DB_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: db-pass
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: smtp-credentials
+                  key: smtp-user
+            - name: SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: smtp-credentials
+                  key: smtp-pass

@@ -101,11 +101,11 @@ No secret needed for Gitleaks OSS or Trivy (both free/open-source actions).
 Repo: `sumeetgaurav/statefulset-enquiry-form`
 
 Tagging strategy (two tracks, same repo):
-- `:latest` — the current/stable version (today's v1 UI). Every push to `main` updates this.
-- `:live` — the canary track (v2, new UI / same backend logic). Built and pushed from whatever branch/workflow you designate for the canary track once phase 2 starts.
-- `:sha-<short-sha>` — pushed alongside either of the above on every build, so a specific commit's image can always be pinned/rolled back to regardless of which floating tag it's wearing.
+- `:latest` + `:v1-canary` — the current/stable version (today's v1 UI). Every push to `main` updates both.
+- `:v2-canary` — the canary track (v2, new UI / same backend logic). Built and pushed on every push to the `canary` branch.
+- `:sha-<short-sha>` — pushed alongside the above on every build (`main` or `canary`), so a specific commit's image can always be pinned/rolled back to regardless of which floating tag it's wearing.
 
-Today (phase 1), only `:latest` (+ `:sha-<short-sha>`) is pushed — `:live` is reserved for when the canary Deployment (§8) is introduced, at which point the Kubernetes `app-v2`/canary Deployment manifest would reference `sumeetgaurav/statefulset-enquiry-form:live`.
+Implemented: `.github/workflows/ci-cd.yml` triggers on push to `main` **and** `canary`; `.github/workflows/docker.yml` picks its tag set from `github.ref_name` — `main` pushes `latest` + `v1-canary` + `sha-<sha>`, `canary` pushes `v2-canary` + `sha-<sha>`. The Kubernetes Deployments in §8 reference `v1-canary`/`v2-canary` directly.
 
 ## 7. Follow-up required before this goes live
 
@@ -115,14 +115,18 @@ Today (phase 1), only `:latest` (+ `:sha-<short-sha>`) is pushed — `:live` is 
 - [ ] Add `SONAR_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` as GitHub Actions repo secrets (Settings → Secrets and variables → Actions) — not done by Claude since it has no GitHub write access; values were shared in chat and should be added manually, then consider rotating them since they passed through this conversation.
 - [ ] Decide branch protection rule on `main` (recommended: require this workflow to pass before merge, once it's stable).
 
-## 8. Phase 2 (future, not building now) — Canary deployment
+## 8. Canary deployment — implemented (replica-ratio, no ingress)
 
 Goal: run two versions of the app — v1 (current UI) and v2 (new UI, same backend logic) — with canary traffic shifting between them.
 
-Current infra is plain Kubernetes manifests (`deployment.yml`, `service.yml`, no Istio/Argo Rollouts). Options when that phase starts:
+Chosen approach: **replica-ratio canary**, no nginx/ingress controller, no Argo Rollouts — matches the pattern from `k8s-learning-challenge/Day-6` (two version-labeled Deployments sharing one Service whose selector carries only the shared label, so it load-balances across both; traffic split is approximated by replica count ratio, shifted live via `kubectl scale`).
 
-- **Simplest — replica-ratio canary**: two `Deployment`s (`app-v1`, `app-v2`) sharing one `Service`/label selector; traffic split is approximated by replica count ratio (e.g. 9 v1 pods : 1 v2 pod ≈ 90/10 split). No new tooling required, but it's coarse-grained and not request-aware.
-- **Ingress-based weighted canary**: if/when an ingress controller (e.g. NGINX ingress) is introduced, its `canary-weight` annotation gives precise percentage-based traffic splitting between two Ingress objects pointing at v1/v2 services.
-- **Argo Rollouts**: purpose-built progressive-delivery controller, gives automated canary steps, metric-based promotion/rollback, and traffic shaping — the most capable option but adds a new controller to the cluster.
+- `v1-canary-deployment.yml` — `app-v1`, labels `app: flask, version: v1`, image `sumeetgaurav/statefulset-enquiry-form:v1-canary`, 4 replicas (≈80%).
+- `v2-canary-deployment.yml` — `app-v2`, labels `app: flask, version: v2`, image `sumeetgaurav/statefulset-enquiry-form:v2-canary`, 1 replica (≈20%).
+- `service.yml` — unchanged; its selector was already just `app: flask` (no `version` key), which is exactly what's required for it to balance across both Deployments.
+- Shift traffic with `kubectl scale deploy/app-v1 --replicas=<n>` / `deploy/app-v2 --replicas=<n>` — the Service selector never changes.
+- The old single `deployment.yml` was removed in favor of the two files above, so there's no third Deployment also matching `app: flask`.
 
-Pipeline implication for whichever option: the CI/CD pipeline from this document would need to be parameterized to build/tag/push to a specific track (v1 or v2) rather than assuming a single deployment target — to be designed when this phase starts.
+Not pursued (documented for future reference, if a more precise/automated split is ever needed):
+- **Ingress-based weighted canary** — `canary-weight` annotation on an NGINX ingress controller, for precise percentage splitting. Deliberately skipped — no ingress controller in this cluster and none wanted.
+- **Argo Rollouts** — purpose-built progressive-delivery controller with automated steps and metric-based promotion/rollback. More capable but adds a new controller; not needed for this project's scale.

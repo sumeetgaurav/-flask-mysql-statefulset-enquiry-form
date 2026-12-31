@@ -24,9 +24,24 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Compute image tag
+      - name: Compute image tags
         id: vars
-        run: echo "sha_tag=sha-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          sha_tag="sha-$(git rev-parse --short HEAD)"
+          if [ "${{ github.ref_name }}" = "canary" ]; then
+            # Canary branch: only the v2-canary track moves, latest is untouched.
+            track_tags="${{ env.IMAGE_REPO }}:v2-canary"
+          else
+            # main: today's stable track (latest) plus its canary-labeled alias (v1-canary).
+            track_tags="$(printf '%s\n%s' "${{ env.IMAGE_REPO }}:latest" "${{ env.IMAGE_REPO }}:v1-canary")"
+          fi
+          echo "sha_tag=$sha_tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "push_tags<<EOF"
+            echo "$track_tags"
+            echo "${{ env.IMAGE_REPO }}:$sha_tag"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build image (local only, not pushed yet)
         uses: docker/build-push-action@v7
@@ -34,9 +49,7 @@ jobs:
           context: .
           push: false
           load: true
-          tags: |
-            ${{ env.IMAGE_REPO }}:latest
-            ${{ env.IMAGE_REPO }}:${{ steps.vars.outputs.sha_tag }}
+          tags: ${{ steps.vars.outputs.push_tags }}
 
       - name: Run Trivy image scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -58,5 +71,6 @@ jobs:
       - name: Push image to Docker Hub
         if: github.event_name == 'push'
         run: |
-          docker push ${{ env.IMAGE_REPO }}:latest
-          docker push ${{ env.IMAGE_REPO }}:${{ steps.vars.outputs.sha_tag }}
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && docker push "$tag"
+          done <<< "${{ steps.vars.outputs.push_tags }}"
