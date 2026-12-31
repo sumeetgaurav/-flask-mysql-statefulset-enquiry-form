@@ -7,7 +7,9 @@ WORKDIR /app
 
 # Install dependencies first so this layer is cached when only app.py changes
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Upgrade pip/setuptools to pull in patched vendored libs (urllib3, msgpack) and setuptools itself
+RUN pip install --no-cache-dir --upgrade pip setuptools && \
+    pip install --no-cache-dir -r requirements.txt
 
 COPY app.py .
 
