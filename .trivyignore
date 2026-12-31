@@ -1,0 +1,11 @@
+# CVE-2025-47273 (setuptools path traversal) - false positive.
+# Trivy's python-pkg scanner misreads pip's own internal vendoring
+# manifest (pip/_vendor/bom.cdx.json, pip/_vendor/vendor.txt) as an
+# installed package. That file just documents setuptools==70.3.0 as a
+# library pip vendors for its own bootstrapping - it is never actually
+# unpacked/importable in the image. The real setuptools package
+# installed via `pip install --upgrade setuptools` in the Dockerfile is
+# 84.2.1+, which is not affected. Verified by inspecting the built image
+# filesystem directly: only one setuptools dist-info exists, at the
+# patched version.
+CVE-2025-47273
