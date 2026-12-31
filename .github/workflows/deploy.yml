@@ -1,5 +1,6 @@
-# Goal: SSH into the EC2-hosted Kubernetes node and roll out the track whose
-# image Docker-Build-and-Push just updated, so the new image actually gets pulled.
+# Goal: ship this branch's Deployment manifest to the EC2-hosted Kubernetes node
+# and roll out the track whose image Docker-Build-and-Push just updated, so both
+# manifest edits (replicas, env, imagePullPolicy, ...) and new images actually land.
 
 name: Deploy to EC2
 
@@ -17,17 +18,36 @@ jobs:
   Rollout-Restart:
     runs-on: ubuntu-latest
     steps:
-      - name: Restart the updated track and wait for rollout
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Pick this branch's track
+        id: vars
+        run: |
+          if [ "${{ github.ref_name }}" = "canary" ]; then
+            echo "manifest=v2-canary-deployment.yml" >> "$GITHUB_OUTPUT"
+            echo "deployment=app-v2" >> "$GITHUB_OUTPUT"
+          else
+            echo "manifest=v1-canary-deployment.yml" >> "$GITHUB_OUTPUT"
+            echo "deployment=app-v1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Copy manifest to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: ${{ steps.vars.outputs.manifest }}
+          target: "~/"
+
+      - name: Apply manifest, restart the updated track and wait for rollout
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
-            if [ "${{ github.ref_name }}" = "canary" ]; then
-              kubectl rollout restart deployment app-v2
-              kubectl rollout status deployment app-v2 --timeout=120s
-            else
-              kubectl rollout restart deployment app-v1
-              kubectl rollout status deployment app-v1 --timeout=120s
-            fi
+            kubectl apply -f ~/${{ steps.vars.outputs.manifest }}
+            kubectl rollout restart deployment ${{ steps.vars.outputs.deployment }}
+            kubectl rollout status deployment ${{ steps.vars.outputs.deployment }} --timeout=120s
